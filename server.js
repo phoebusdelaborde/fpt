@@ -5,7 +5,10 @@
  * Sert index.html et fait le pont HTTP <-> FTP (le navigateur ne peut pas ouvrir de socket TCP).
  *
  * Lancer :   node server.js
- * Variables : PORT (3000), HOST (127.0.0.1), FTP_ALLOW (liste d'hôtes FTP autorisés, séparés par des virgules),
+ * Variables : PORT (3000)          – Render la fournit automatiquement
+ *             HOST                 – 0.0.0.0 si PORT est défini (hébergeur), sinon 127.0.0.1
+ *             AUTH_USER/AUTH_PASS  – protège toute l'interface (Basic Auth). OBLIGATOIRE si le serveur est public.
+ *             FTP_ALLOW            – hôtes FTP autorisés, séparés par des virgules (vide = tous)
  *             MAX_UPLOAD_MB (200)
  */
 const http = require('http');
@@ -15,10 +18,27 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = +process.env.PORT || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
+const PUBLIC = HOST !== '127.0.0.1' && HOST !== 'localhost' && HOST !== '::1';
 const ALLOW = (process.env.FTP_ALLOW || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const MAX_UPLOAD = (+process.env.MAX_UPLOAD_MB || 200) * 1048576;
 const IDLE_MS = 15 * 60 * 1000;
+const AUTH_USER = process.env.AUTH_USER || '';
+const AUTH_PASS = process.env.AUTH_PASS || '';
+
+// comparaison à temps constant (hash pour égaliser les longueurs)
+const sha = s => crypto.createHash('sha256').update(String(s)).digest();
+const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
+function authOk(req) {
+  if (!AUTH_USER || !AUTH_PASS) return true;
+  const m = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
+  if (!m) return false;
+  const dec = Buffer.from(m[1], 'base64').toString('utf8');
+  const i = dec.indexOf(':');
+  if (i < 0) return false;
+  const okU = same(dec.slice(0, i), AUTH_USER), okP = same(dec.slice(i + 1), AUTH_PASS);
+  return okU && okP;
+}
 
 /* ───────────────────────── Client FTP ───────────────────────── */
 
@@ -307,6 +327,14 @@ const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://localhost');
 
+    // sonde de santé pour Render (sans authentification, ne révèle rien)
+    if (u.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
+
+    if (!authOk(req)) {
+      res.writeHead(401, { 'www-authenticate': 'Basic realm="WebFTP", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8' });
+      return res.end('Authentification requise');
+    }
+
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
       const html = fs.readFileSync(path.join(__dirname, 'index.html'));
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff' });
@@ -400,9 +428,13 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
+  if (PUBLIC && !(AUTH_USER && AUTH_PASS) && process.env.ALLOW_NO_AUTH !== '1') {
+    console.error('Refus de démarrer : serveur public sans authentification.\nDéfinissez AUTH_USER et AUTH_PASS (variables d\'environnement).');
+    process.exit(1);
+  }
   server.listen(PORT, HOST, () => {
     console.log(`WebFTP prêt : http://${HOST}:${PORT}`);
-    if (HOST !== '127.0.0.1' && HOST !== 'localhost') console.log('⚠  Le serveur est exposé : ajoutez FTP_ALLOW=votre.hote.ftp et un reverse proxy avec authentification.');
+    if (PUBLIC && !ALLOW.length) console.log('⚠  FTP_ALLOW est vide : n\'importe quel hôte FTP est joignable depuis ce serveur.');
   });
 }
 
