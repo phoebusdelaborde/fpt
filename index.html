@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebFTP</title>
+<style>
+:root{--bg:#0f1419;--panel:#161c24;--panel2:#1c242e;--line:#2a3441;--txt:#d7dee7;--mut:#8b98a8;--acc:#4da3ff;--acc2:#2f7fd6;--danger:#ff5d5d;--ok:#3ecf8e;--sel:#1f3a57}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--acc)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--acc2);border-color:var(--acc2);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--acc)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+input[type=text],input[type=password],input[type=number]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;outline:none}
+input:focus{border-color:var(--acc)}
+
+/* Connexion */
+#login{min-height:100%;display:grid;place-items:center;padding:20px}
+.card{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+.card h1{margin:0 0 4px;font-size:22px}
+.card .sub{color:var(--mut);margin:0 0 18px}
+.tabs{display:flex;gap:6px;margin-bottom:16px}
+.tabs button{flex:1;background:none;border:1px solid var(--line);border-radius:6px;padding:7px;cursor:pointer;color:var(--mut)}
+.tabs button.on{background:var(--panel2);color:var(--txt);border-color:var(--acc)}
+label{display:block;margin:10px 0 4px;color:var(--mut);font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 90px;gap:10px}
+.err{color:var(--danger);min-height:18px;margin:10px 0 0;font-size:13px}
+.note{color:var(--mut);font-size:12.5px;margin:12px 0 0}
+.card .btn.primary{width:100%;margin-top:14px;padding:9px}
+code{background:var(--bg);padding:1px 5px;border-radius:4px}
+
+/* App */
+#app{height:100%;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{font-weight:700;letter-spacing:.3px}
+.badge{background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spacer{flex:1}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.pathbar{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.pathbar input{font-family:ui-monospace,Menlo,Consolas,monospace}
+.list{flex:1;overflow:auto;position:relative}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;font-size:12px;color:var(--mut);padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+td{padding:6px 10px;border-bottom:1px solid #1a222c;white-space:nowrap}
+tr.row{cursor:default}
+tr.row:hover{background:var(--panel)}
+tr.row.sel{background:var(--sel)}
+td.name{width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis}
+td.num,td.mut{color:var(--mut)}
+td.num{text-align:right}
+.status{display:flex;gap:16px;padding:6px 14px;border-top:1px solid var(--line);background:var(--panel);color:var(--mut);font-size:12.5px}
+.empty{padding:40px;text-align:center;color:var(--mut)}
+.drop::after{content:"Déposez les fichiers ici pour les envoyer";position:absolute;inset:0;display:grid;place-items:center;background:rgba(77,163,255,.15);border:2px dashed var(--acc);font-size:18px;pointer-events:none}
+@media(max-width:700px){.hide-s{display:none}}
+
+/* Éditeur */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:50;padding:16px}
+.ed{width:min(1200px,100%);height:min(88vh,100%);background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.ed-head,.ed-foot{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel2)}
+.ed-head{border-bottom:1px solid var(--line)}
+.ed-foot{border-top:1px solid var(--line);color:var(--mut);font-size:12.5px;gap:18px}
+#edTitle{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#edDirty{color:var(--acc)}
+.ed-body{flex:1;display:flex;min-height:0;background:var(--bg)}
+#gutter,#ta{margin:0;font:13px/20px ui-monospace,Menlo,Consolas,monospace;padding:10px 0}
+#gutter{width:54px;text-align:right;padding-right:10px;color:#566274;background:var(--panel);border-right:1px solid var(--line);overflow:hidden;user-select:none;padding-bottom:30px}
+#ta{flex:1;resize:none;border:0;outline:0;background:var(--bg);color:var(--txt);padding-left:12px;white-space:pre;overflow:auto;tab-size:2}
+#preview{flex:1;display:grid;place-items:center;overflow:auto;padding:16px}
+#preview img{max-width:100%;max-height:100%;object-fit:contain;background:repeating-conic-gradient(#222 0 25%,#2a2a2a 0 50%) 0 0/16px 16px}
+
+/* Dialogue / menu / toasts */
+#dlgBox{width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+#dlgBox h3{margin:0 0 8px}
+#dlgBox p{margin:0 0 12px;color:var(--mut);word-break:break-word}
+#dlgBox .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#ctx{position:fixed;z-index:80;min-width:190px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#ctx div{padding:6px 12px;border-radius:5px;cursor:pointer}
+#ctx div:hover{background:var(--sel)}
+#ctx div.danger{color:var(--danger)}
+#ctx hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#toasts{position:fixed;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:100}
+.toast{background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:6px;padding:8px 14px;max-width:360px;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.toast.err{border-left-color:var(--danger)}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="card">
+    <h1>WebFTP</h1>
+    <p class="sub">Gestionnaire de fichiers FTP dans le navigateur</p>
+    <div class="tabs">
+      <button id="tabFtp" class="on" type="button">Serveur FTP</button>
+      <button id="tabDemo" type="button">Démo</button>
+    </div>
+    <form id="ftpForm" autocomplete="on">
+      <div id="paneFtp">
+        <div class="grid2">
+          <div><label>Hôte</label><input type="text" name="host" placeholder="ftp.exemple.com" required></div>
+          <div><label>Port</label><input type="number" name="port" value="21" min="1" max="65535"></div>
+        </div>
+        <label>Utilisateur</label><input type="text" name="user" value="anonymous" autocomplete="username">
+        <label>Mot de passe</label><input type="password" name="pass" autocomplete="current-password">
+        <button class="btn primary" type="submit" id="btnConnect">Se connecter</button>
+        <p class="note" id="noServer" hidden>Le serveur n'est pas joignable. Lancez <code>node server.js</code> puis ouvrez <code>http://127.0.0.1:3000</code>. Le mode Démo fonctionne sans serveur.</p>
+      </div>
+    </form>
+    <div id="paneDemo" hidden>
+      <p class="note" style="margin-top:0">Système de fichiers fictif stocké dans votre navigateur (localStorage). Tout fonctionne : édition, envoi, renommage, suppression…</p>
+      <button class="btn primary" type="button" id="btnDemo">Lancer la démo</button>
+    </div>
+    <p class="err" id="loginErr"></p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div class="top">
+    <span class="logo">WebFTP</span>
+    <span class="badge" id="badge"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="btnLogout">Déconnexion</button>
+  </div>
+  <div class="toolbar">
+    <button class="btn" id="tbUp" title="Dossier parent">⬆ Parent</button>
+    <button class="btn" id="tbRefresh">⟳ Actualiser</button>
+    <button class="btn" id="tbNewFile">📄 Nouveau fichier</button>
+    <button class="btn" id="tbNewDir">📁 Nouveau dossier</button>
+    <button class="btn" id="tbUpload">⬆ Envoyer</button>
+    <button class="btn" id="tbDownload">⬇ Télécharger</button>
+    <button class="btn" id="tbRename">✏ Renommer</button>
+    <button class="btn" id="tbDelete">🗑 Supprimer</button>
+    <input type="file" id="fileInput" multiple hidden>
+  </div>
+  <div class="pathbar"><input type="text" id="pathInput" spellcheck="false"><button class="btn" id="btnGo">Aller</button></div>
+  <div class="list" id="listWrap">
+    <table>
+      <thead><tr>
+        <th data-k="name">Nom</th>
+        <th data-k="size" style="text-align:right">Taille</th>
+        <th data-k="mtime" class="hide-s">Modifié</th>
+        <th data-k="perms" class="hide-s">Droits</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>Dossier vide</div>
+  </div>
+  <div class="status"><span id="stCount"></span><span id="stSel"></span><span class="spacer"></span><span id="stBusy"></span></div>
+</div>
+
+<div id="editor" class="overlay" hidden>
+  <div class="ed">
+    <div class="ed-head">
+      <span id="edTitle"></span><span id="edDirty"></span>
+      <span class="spacer"></span>
+      <button class="btn primary" id="edSave">Enregistrer</button>
+      <button class="btn" id="edClose">Fermer</button>
+    </div>
+    <div class="ed-body">
+      <pre id="gutter"></pre>
+      <textarea id="ta" spellcheck="false" wrap="off"></textarea>
+      <div id="preview" hidden></div>
+    </div>
+    <div class="ed-foot"><span id="edPos"></span><span id="edLang"></span><span id="edEol"></span><span class="spacer"></span><span>Ctrl+S : enregistrer · Échap : fermer</span></div>
+  </div>
+</div>
+
+<div id="dlg" class="overlay" hidden style="z-index:90"><div id="dlgBox"></div></div>
+<div id="ctx" hidden></div>
+<div id="toasts"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+}
+
+function toast(msg, type = 'ok') {
+  const t = h('div', { class: 'toast ' + (type === 'err' ? 'err' : '') }, msg);
+  $('#toasts').append(t);
+  setTimeout(() => t.remove(), type === 'err' ? 6000 : 2800);
+}
+
+const fmtSize = n => {
+  if (n < 1024) return n + ' o';
+  const u = ['Ko', 'Mo', 'Go', 'To'];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' ' + u[i];
+};
+const fmtDate = t => t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+
+const norm = p => {
+  const out = [];
+  for (const s of p.split('/')) {
+    if (!s || s === '.') continue;
+    if (s === '..') out.pop(); else out.push(s);
+  }
+  return '/' + out.join('/');
+};
+const join = (a, b) => norm(a + '/' + b);
+const base = p => p.split('/').filter(Boolean).pop() || '/';
+const parent = p => norm(p + '/..');
+const ext = n => (n.includes('.') ? n.split('.').pop().toLowerCase() : '');
+
+const IMG = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'];
+const LANG = { js: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', json: 'JSON', html: 'HTML', htm: 'HTML', css: 'CSS', php: 'PHP', py: 'Python', md: 'Markdown', txt: 'Texte', xml: 'XML', yml: 'YAML', yaml: 'YAML', sh: 'Shell', sql: 'SQL', ini: 'INI', log: 'Log', htaccess: 'Apache', env: 'Env', c: 'C', cpp: 'C++', java: 'Java', rb: 'Ruby', go: 'Go', rs: 'Rust' };
+const icon = it => {
+  if (it.isDir) return '📁';
+  const e = ext(it.name);
+  if (IMG.includes(e)) return '🖼️';
+  if (['zip', 'gz', 'tar', 'rar', '7z'].includes(e)) return '📦';
+  if (['js', 'ts', 'php', 'py', 'html', 'css', 'json', 'sh', 'sql'].includes(e)) return '📜';
+  return '📄';
+};
+
+/* ────────── Backends ────────── */
+
+const FtpBE = {
+  sid: null,
+  async api(p, body) {
+    const r = await fetch('/api/' + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-session': this.sid || '' }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({ error: 'Réponse invalide du serveur' }));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  },
+  async connect(f) { const j = await this.api('connect', f); this.sid = j.sid; return j; },
+  async disconnect() { try { await this.api('disconnect'); } catch {} this.sid = null; },
+  async list(p) { return (await this.api('list', { path: p })).items; },
+  async read(p) {
+    const r = await fetch(`/api/download?s=${this.sid}&path=${encodeURIComponent(p)}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Lecture impossible');
+    return r.blob();
+  },
+  async write(p, blob) {
+    const r = await fetch(`/api/upload?s=${this.sid}&path=${encodeURIComponent(p)}`, { method: 'PUT', body: blob });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Écriture impossible');
+  },
+  mkdir(p) { return this.api('mkdir', { path: p }); },
+  remove(p, isDir) { return this.api('delete', { path: p, isDir }); },
+  rename(a, b) { return this.api('rename', { from: a, to: b }); },
+  downloadUrl(p) { return `/api/download?s=${this.sid}&dl=1&path=${encodeURIComponent(p)}`; },
+};
+
+function seed() {
+  const now = Date.now(), d = n => now - n * 86400000;
+  const f = (s, m) => ({ t: 'f', d: s, s: new Blob([s]).size, m });
+  return {
+    '/': { t: 'd', m: now },
+    '/public_html': { t: 'd', m: d(2) },
+    '/public_html/img': { t: 'd', m: d(9) },
+    '/public_html/index.html': f('<!DOCTYPE html>\n<html lang="fr">\n<head>\n  <meta charset="utf-8">\n  <title>Mon site</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>Bonjour 👋</h1>\n  <p>Modifiez-moi dans l\'éditeur !</p>\n  <script src="script.js"><\/script>\n</body>\n</html>\n', d(2)),
+    '/public_html/style.css': f('body {\n  font-family: system-ui, sans-serif;\n  margin: 2rem;\n  background: #fafafa;\n}\n\nh1 { color: #2f7fd6; }\n', d(2)),
+    '/public_html/script.js': f('document.querySelector("h1").addEventListener("click", () => {\n  alert("Salut !");\n});\n', d(3)),
+    '/config': { t: 'd', m: d(30) },
+    '/config/.htaccess': f('Options -Indexes\nRewriteEngine On\nRewriteRule ^old$ /new [R=301,L]\n', d(30)),
+    '/config/settings.json': f('{\n  "debug": false,\n  "port": 8080,\n  "name": "demo"\n}\n', d(12)),
+    '/logs': { t: 'd', m: d(1) },
+    '/logs/access.log': f('127.0.0.1 - - [12/Nov/2026:10:00:01] "GET / HTTP/1.1" 200 512\n127.0.0.1 - - [12/Nov/2026:10:00:02] "GET /style.css HTTP/1.1" 200 128\n', d(1)),
+    '/README.txt': f('Bienvenue dans la démo de WebFTP.\n\nDouble-cliquez sur un fichier pour l\'éditer, clic droit pour le menu,\nglissez-déposez des fichiers pour les envoyer.\n', d(5)),
+  };
+}
+
+const DemoBE = {
+  fs: null,
+  init() {
+    try { this.fs = JSON.parse(localStorage.getItem('webftp_demo') || 'null'); } catch {}
+    if (!this.fs) { this.fs = seed(); this.save(); }
+  },
+  save() { try { localStorage.setItem('webftp_demo', JSON.stringify(this.fs)); } catch { toast('Stockage local plein', 'err'); } },
+  async list(p) {
+    if (!this.fs[p] || this.fs[p].t !== 'd') throw new Error('Dossier introuvable');
+    return Object.keys(this.fs).filter(k => k !== '/' && parent(k) === p).map(k => {
+      const n = this.fs[k];
+      return { name: base(k), isDir: n.t === 'd', size: n.t === 'f' ? n.s : 0, mtime: n.m, perms: n.t === 'd' ? 'drwxr-xr-x' : '-rw-r--r--' };
+    });
+  },
+  async read(p) {
+    const n = this.fs[p];
+    if (!n || n.t !== 'f') throw new Error('Fichier introuvable');
+    if (n.b) {
+      const bin = atob(n.d), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return new Blob([u]);
+    }
+    return new Blob([n.d]);
+  },
+  async write(p, blob) {
+    if (!this.fs[parent(p)]) throw new Error('Dossier parent introuvable');
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let n;
+    try { n = { t: 'f', d: new TextDecoder('utf-8', { fatal: true }).decode(buf) }; }
+    catch {
+      let s = '';
+      for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192));
+      n = { t: 'f', b: 1, d: btoa(s) };
+    }
+    n.s = buf.length; n.m = Date.now();
+    this.fs[p] = n; this.save();
+  },
+  async mkdir(p) { if (this.fs[p]) throw new Error('Existe déjà'); this.fs[p] = { t: 'd', m: Date.now() }; this.save(); },
+  async remove(p) { for (const k of Object.keys(this.fs)) if (k === p || k.startsWith(p + '/')) delete this.fs[k]; this.save(); },
+  async rename(a, b) {
+    if (this.fs[b]) throw new Error('Un élément porte déjà ce nom');
+    if (b.startsWith(a + '/')) throw new Error('Déplacement impossible');
+    for (const k of Object.keys(this.fs)) if (k === a || k.startsWith(a + '/')) { this.fs[b + k.slice(a.length)] = this.fs[k]; delete this.fs[k]; }
+    this.save();
+  },
+};
+
+/* ────────── État & rendu ────────── */
+
+const S = { be: null, cwd: '/', items: [], view: [], sel: new Set(), last: null, sortKey: 'name', asc: true };
+
+async function go(p) {
+  try {
+    busy('Chargement…');
+    const items = await S.be.list(p);
+    S.cwd = p; S.items = items; S.sel.clear(); S.last = null;
+    render();
+  } catch (e) { toast(e.message, 'err'); if (/Session|reconnect/i.test(e.message)) logout(true); }
+  finally { busy(''); }
+}
+const refresh = () => go(S.cwd);
+function busy(t) { $('#stBusy').textContent = t; }
+
+function sortedView() {
+  const k = S.sortKey, m = S.asc ? 1 : -1;
+  return [...S.items].sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    let r;
+    if (k === 'size' || k === 'mtime') r = (a[k] || 0) - (b[k] || 0);
+    else r = String(a[k] || '').localeCompare(String(b[k] || ''), 'fr', { numeric: true, sensitivity: 'base' });
+    return r * m;
+  });
+}
+
+function render() {
+  $('#pathInput').value = S.cwd;
+  S.view = sortedView();
+  const tb = $('#rows'); tb.replaceChildren();
+  if (S.cwd !== '/') {
+    tb.append(h('tr', { class: 'row', ondblclick: () => go(parent(S.cwd)) },
+      h('td', { class: 'name' }, '⬆️ ..'), h('td'), h('td', { class: 'hide-s' }), h('td', { class: 'hide-s' })));
+  }
+  for (const it of S.view) {
+    const tr = h('tr', { class: 'row' + (S.sel.has(it.name) ? ' sel' : ''), 'data-n': it.name,
+      onclick: e => clickRow(e, it), ondblclick: () => openItem(it), oncontextmenu: e => ctxMenu(e, it) },
+      h('td', { class: 'name', title: it.name }, icon(it) + ' ' + it.name),
+      h('td', { class: 'num' }, it.isDir ? '' : fmtSize(it.size)),
+      h('td', { class: 'mut hide-s' }, fmtDate(it.mtime)),
+      h('td', { class: 'mut hide-s' }, it.perms || ''));
+    tb.append(tr);
+  }
+  $('#empty').hidden = S.items.length > 0;
+  updateStatus();
+}
+
+function updateStatus() {
+  const n = S.items.length, s = selItems();
+  $('#stCount').textContent = n + (n > 1 ? ' éléments' : ' élément');
+  $('#stSel').textContent = s.length ? `${s.length} sélectionné${s.length > 1 ? 's' : ''} (${fmtSize(s.reduce((a, i) => a + (i.isDir ? 0 : i.size), 0))})` : '';
+  const one = s.length === 1, any = s.length > 0;
+  $('#tbRename').disabled = !one;
+  $('#tbDelete').disabled = !any;
+  $('#tbDownload').disabled = !s.some(i => !i.isDir);
+  $('#tbUp').disabled = S.cwd === '/';
+}
+
+const selItems = () => S.items.filter(i => S.sel.has(i.name));
+
+function clickRow(e, it) {
+  if (e.ctrlKey || e.metaKey) {
+    S.sel.has(it.name) ? S.sel.delete(it.name) : S.sel.add(it.name);
+  } else if (e.shiftKey && S.last) {
+    const names = S.view.map(i => i.name);
+    const a = names.indexOf(S.last), b = names.indexOf(it.name);
+    S.sel = new Set(names.slice(Math.min(a, b), Math.max(a, b) + 1));
+  } else S.sel = new Set([it.name]);
+  S.last = it.name;
+  $('#rows').querySelectorAll('tr.row[data-n]').forEach(tr => tr.classList.toggle('sel', S.sel.has(tr.dataset.n)));
+  updateStatus();
+}
+
+/* ────────── Dialogues & menu ────────── */
+
+function dialog({ title, msg, value = '', ok = 'OK', danger = false, input = false }) {
+  return new Promise(res => {
+    const dl = $('#dlg'), box = $('#dlgBox');
+    const inp = input ? h('input', { type: 'text', value, spellcheck: 'false' }) : null;
+    const close = v => { dl.hidden = true; box.onkeydown = null; res(v); };
+    const okb = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(input ? inp.value : true) }, ok);
+    box.replaceChildren(h('h3', {}, title), msg ? h('p', {}, msg) : null, inp,
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => close(input ? null : false) }, 'Annuler'), okb));
+    box.onkeydown = e => { if (e.key === 'Escape') close(input ? null : false); else if (e.key === 'Enter') { e.preventDefault(); close(input ? inp.value : true); } };
+    dl.hidden = false;
+    if (inp) { inp.focus(); const i = value.lastIndexOf('.'); inp.setSelectionRange(0, i > 0 ? i : value.length); }
+    else okb.focus();
+  });
+}
+
+function validName(n) {
+  n = (n || '').trim();
+  if (!n) return null;
+  if (/[\/\\\r\n\0]/.test(n) || n === '.' || n === '..') { toast('Nom invalide', 'err'); return null; }
+  return n;
+}
+
+function ctxMenu(e, it) {
+  e.preventDefault();
+  if (it && !S.sel.has(it.name)) { S.sel = new Set([it.name]); S.last = it.name; render(); }
+  const sel = selItems(), one = sel.length === 1 ? sel[0] : null;
+  const entries = [
+    one && [one.isDir ? 'Ouvrir' : 'Éditer', () => openItem(one)],
+    sel.some(i => !i.isDir) && ['Télécharger', dlSel],
+    one && ['Renommer  (F2)', renameSel],
+    sel.length && ['Supprimer  (Suppr)', delSel, true],
+    sel.length && 'sep',
+    ['Nouveau fichier', newFile], ['Nouveau dossier', newFolder], ['Actualiser', refresh],
+  ].filter(Boolean);
+  const m = $('#ctx'); m.replaceChildren();
+  for (const en of entries) {
+    if (en === 'sep') m.append(h('hr'));
+    else m.append(h('div', { class: en[2] ? 'danger' : '', onclick: () => { m.hidden = true; en[1](); } }, en[0]));
+  }
+  m.hidden = false;
+  m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 6) + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 6) + 'px';
+}
+document.addEventListener('click', () => { $('#ctx').hidden = true; });
+$('#listWrap').addEventListener('contextmenu', e => { if (e.target.closest('tr.row[data-n]')) return; ctxMenu(e, null); });
+
+/* ────────── Actions ────────── */
+
+async function openItem(it) {
+  const p = join(S.cwd, it.name);
+  if (it.isDir) {
+    if (it.link) { try { await S.be.list(p); return go(p); } catch { return edit(p); } }
+    return go(p);
+  }
+  edit(p);
+}
+
+async function newFile() {
+  const n = validName(await dialog({ title: 'Nouveau fichier', input: true, ok: 'Créer' }));
+  if (!n) return;
+  if (S.items.some(i => i.name === n)) return toast('Ce nom existe déjà', 'err');
+  try { await S.be.write(join(S.cwd, n), new Blob([''])); await refresh(); edit(join(S.cwd, n)); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+async function newFolder() {
+  const n = validName(await dialog({ title: 'Nouveau dossier', input: true, ok: 'Créer' }));
+  if (!n) return;
+  try { await S.be.mkdir(join(S.cwd, n)); await refresh(); toast('Dossier créé'); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+async function renameSel() {
+  const it = selItems()[0]; if (!it) return;
+  const n = validName(await dialog({ title: 'Renommer', input: true, value: it.name, ok: 'Renommer' }));
+  if (!n || n === it.name) return;
+  if (S.items.some(i => i.name === n)) return toast('Ce nom existe déjà', 'err');
+  try { await S.be.rename(join(S.cwd, it.name), join(S.cwd, n)); await refresh(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+async function delSel() {
+  const s = selItems(); if (!s.length) return;
+  const ok = await dialog({ title: 'Supprimer', msg: s.length === 1 ? `Supprimer « ${s[0].name} » ${s[0].isDir ? 'et tout son contenu ' : ''}?` : `Supprimer ${s.length} éléments ?`, ok: 'Supprimer', danger: true });
+  if (!ok) return;
+  try {
+    for (const it of s) { busy('Suppression de ' + it.name + '…'); await S.be.remove(join(S.cwd, it.name), it.isDir && !it.link); }
+    toast(s.length > 1 ? 'Éléments supprimés' : 'Supprimé');
+  } catch (e) { toast(e.message, 'err'); }
+  busy(''); refresh();
+}
+
+async function saveBlob(blob, name) {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+async function dlSel() {
+  for (const it of selItems().filter(i => !i.isDir)) {
+    const p = join(S.cwd, it.name);
+    try {
+      if (S.be.downloadUrl) { const a = h('a', { href: S.be.downloadUrl(p) }); document.body.append(a); a.click(); a.remove(); }
+      else saveBlob(await S.be.read(p), it.name);
+    } catch (e) { toast(e.message, 'err'); }
+  }
+}
+
+async function uploadFiles(files) {
+  files = [...files].filter(f => f.size || f.type || f.name);
+  let n = 0;
+  for (const f of files) {
+    if (S.items.some(i => i.name === f.name) && !(await dialog({ title: 'Écraser ?', msg: `« ${f.name} » existe déjà.`, ok: 'Écraser', danger: true }))) continue;
+    try { busy(`Envoi ${f.name} (${++n}/${files.length})…`); await S.be.write(join(S.cwd, f.name), f); }
+    catch (e) { toast(`${f.name} : ${e.message}`, 'err'); }
+  }
+  busy(''); if (n) toast(n + (n > 1 ? ' fichiers envoyés' : ' fichier envoyé')); refresh();
+}
+
+/* ────────── Éditeur ────────── */
+
+const E = { path: null, orig: '', eol: '\n', dirty: false, img: null };
+const ta = $('#ta'), gutter = $('#gutter');
+
+async function edit(p) {
+  try {
+    busy('Ouverture…');
+    const blob = await S.be.read(p);
+    const name = base(p), e = ext(name);
+    E.path = p; E.img = null;
+    $('#edTitle').textContent = p;
+    $('#edLang').textContent = '';
+    $('#edEol').textContent = '';
+    $('#edPos').textContent = '';
+    if (IMG.includes(e)) {
+      E.img = URL.createObjectURL(blob);
+      $('#preview').replaceChildren(h('img', { src: E.img, alt: name }));
+      $('#preview').hidden = false; ta.hidden = true; gutter.hidden = true; $('#edSave').hidden = true;
+      $('#edLang').textContent = 'Image · ' + fmtSize(blob.size);
+    } else {
+      if (blob.size > 3 * 1048576 && !(await dialog({ title: 'Fichier volumineux', msg: `${fmtSize(blob.size)} : l'ouvrir dans l'éditeur ?`, ok: 'Ouvrir' }))) return;
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      if (buf.subarray(0, 8000).includes(0)) { toast('Fichier binaire : téléchargement proposé à la place', 'err'); saveBlob(blob, name); return; }
+      let txt = new TextDecoder('utf-8').decode(buf);
+      E.eol = txt.includes('\r\n') ? '\r\n' : '\n';
+      if (E.eol === '\r\n') txt = txt.replace(/\r\n/g, '\n');
+      E.orig = txt;
+      ta.value = txt;
+      $('#preview').hidden = true; ta.hidden = false; gutter.hidden = false; $('#edSave').hidden = false;
+      $('#edLang').textContent = LANG[e] || LANG[name.replace(/^\./, '')] || 'Texte brut';
+      $('#edEol').textContent = E.eol === '\r\n' ? 'CRLF' : 'LF';
+      setDirty(false); numbers(); pos();
+    }
+    $('#editor').hidden = false;
+    if (!E.img) { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }
+  } catch (err) { toast(err.message, 'err'); }
+  finally { busy(''); }
+}
+
+function numbers() {
+  const n = ta.value.split('\n').length;
+  if (numbers.n !== n) { numbers.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
+  gutter.scrollTop = ta.scrollTop;
+}
+function pos() {
+  const v = ta.value.slice(0, ta.selectionStart), l = v.split('\n');
+  $('#edPos').textContent = `Ligne ${l.length}, col. ${l[l.length - 1].length + 1}`;
+}
+function setDirty(d) { E.dirty = d; $('#edDirty').textContent = d ? '●' : ''; }
+
+ta.addEventListener('input', () => { setDirty(ta.value !== E.orig); numbers(); pos(); });
+ta.addEventListener('scroll', () => { gutter.scrollTop = ta.scrollTop; });
+['keyup', 'click', 'select'].forEach(ev => ta.addEventListener(ev, pos));
+ta.addEventListener('keydown', e => {
+  const ins = t => { if (!document.execCommand('insertText', false, t)) ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, 'end'); };
+  if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); ins('  '); }
+  else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    const s = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+    const ind = /^[ \t]*/.exec(ta.value.slice(s, ta.selectionStart))[0];
+    ins('\n' + ind);
+  }
+});
+
+async function saveEditor() {
+  if (E.img || !E.path) return;
+  try {
+    busy('Enregistrement…');
+    const txt = E.eol === '\r\n' ? ta.value.replace(/\n/g, '\r\n') : ta.value;
+    await S.be.write(E.path, new Blob([txt]));
+    E.orig = ta.value; setDirty(false);
+    toast('Enregistré');
+    if (parent(E.path) === S.cwd) refresh();
+  } catch (e) { toast(e.message, 'err'); }
+  finally { busy(''); }
+}
+
+async function closeEditor() {
+  if (E.dirty && !(await dialog({ title: 'Modifications non enregistrées', msg: 'Fermer sans enregistrer ?', ok: 'Fermer', danger: true }))) return;
+  if (E.img) { URL.revokeObjectURL(E.img); E.img = null; }
+  $('#editor').hidden = true; E.path = null; setDirty(false);
+}
+$('#edSave').onclick = saveEditor;
+$('#edClose').onclick = closeEditor;
+
+/* ────────── Raccourcis, drag & drop ────────── */
+
+document.addEventListener('keydown', e => {
+  if (!$('#dlg').hidden) return;
+  if (!$('#editor').hidden) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveEditor(); }
+    else if (e.key === 'Escape') closeEditor();
+    return;
+  }
+  if ($('#app').hidden || e.target.tagName === 'INPUT') return;
+  if (e.key === 'Delete') delSel();
+  else if (e.key === 'F2') { e.preventDefault(); renameSel(); }
+  else if (e.key === 'Enter') { const s = selItems(); if (s.length === 1) openItem(s[0]); }
+  else if (e.key === 'Backspace' && S.cwd !== '/') go(parent(S.cwd));
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); S.sel = new Set(S.items.map(i => i.name)); render(); }
+  else if (e.key === 'Escape') { S.sel.clear(); render(); }
+});
+window.addEventListener('beforeunload', e => { if (E.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+const wrap = $('#listWrap');
+let dragDepth = 0;
+wrap.addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; wrap.classList.add('drop'); } });
+wrap.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; wrap.classList.remove('drop'); } });
+wrap.addEventListener('dragover', e => e.preventDefault());
+wrap.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; wrap.classList.remove('drop'); if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
+
+/* ────────── Barre d'outils & connexion ────────── */
+
+$('#tbUp').onclick = () => go(parent(S.cwd));
+$('#tbRefresh').onclick = refresh;
+$('#tbNewFile').onclick = newFile;
+$('#tbNewDir').onclick = newFolder;
+$('#tbUpload').onclick = () => $('#fileInput').click();
+$('#fileInput').onchange = e => { uploadFiles(e.target.files); e.target.value = ''; };
+$('#tbDownload').onclick = dlSel;
+$('#tbRename').onclick = renameSel;
+$('#tbDelete').onclick = delSel;
+$('#btnGo').onclick = () => go(norm($('#pathInput').value || '/'));
+$('#pathInput').addEventListener('keydown', e => { if (e.key === 'Enter') go(norm(e.target.value || '/')); });
+document.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => {
+  const k = th.dataset.k;
+  if (S.sortKey === k) S.asc = !S.asc; else { S.sortKey = k; S.asc = true; }
+  render();
+});
+
+function tab(t) {
+  $('#ftpForm').hidden = t !== 'ftp';
+  $('#paneDemo').hidden = t !== 'demo';
+  $('#tabFtp').classList.toggle('on', t === 'ftp');
+  $('#tabDemo').classList.toggle('on', t === 'demo');
+  $('#loginErr').textContent = '';
+}
+$('#tabFtp').onclick = () => tab('ftp');
+$('#tabDemo').onclick = () => tab('demo');
+
+function start(label, pwd) {
+  $('#login').hidden = true; $('#app').hidden = false;
+  $('#badge').textContent = label;
+  S.cwd = '/'; S.sel.clear();
+  go(pwd || '/');
+}
+
+function logout(silent) {
+  if (S.be && S.be.disconnect) S.be.disconnect();
+  S.be = null;
+  $('#editor').hidden = true; $('#app').hidden = true; $('#login').hidden = false;
+  if (!silent) $('#loginErr').textContent = '';
+}
+$('#btnLogout').onclick = () => logout();
+
+$('#btnDemo').onclick = () => { DemoBE.init(); S.be = DemoBE; start('Démo · navigateur', '/'); };
+
+$('#ftpForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const btn = $('#btnConnect');
+  btn.disabled = true; btn.textContent = 'Connexion…'; $('#loginErr').textContent = '';
+  try {
+    const r = await FtpBE.connect({ host: f.host.trim(), port: +f.port || 21, user: f.user || 'anonymous', pass: f.pass || '' });
+    try { localStorage.setItem('webftp_last', JSON.stringify({ host: f.host, port: f.port, user: f.user })); } catch {}
+    S.be = FtpBE;
+    start(`${f.user || 'anonymous'}@${f.host.trim()}:${f.port || 21}`, r.pwd);
+  } catch (err) { $('#loginErr').textContent = err.message; }
+  finally { btn.disabled = false; btn.textContent = 'Se connecter'; }
+};
+
+(async () => {
+  try {
+    const l = JSON.parse(localStorage.getItem('webftp_last') || 'null');
+    if (l) { const f = $('#ftpForm'); f.host.value = l.host || ''; f.port.value = l.port || 21; f.user.value = l.user || 'anonymous'; }
+  } catch {}
+  let ok = false;
+  try { const r = await fetch('/api/ping', { cache: 'no-store' }); ok = (await r.json()).ok === true; } catch {}
+  if (!ok) {
+    $('#noServer').hidden = false;
+    $('#btnConnect').disabled = true;
+    tab('demo');
+  }
+})();
+})();
+</script>
+</body>
+</html>
