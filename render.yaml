@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: webftp
+    runtime: node
+    plan: free
+    buildCommand: echo "rien à compiler"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      # Identifiants pour accéder à l'interface (à saisir dans le dashboard Render au premier déploiement)
+      - key: AUTH_USER
+        sync: false
+      - key: AUTH_PASS
+        sync: false
+      # Facultatif mais recommandé : ex. ftp.monsite.com (plusieurs hôtes séparés par des virgules)
+      - key: FTP_ALLOW
+        sync: false
